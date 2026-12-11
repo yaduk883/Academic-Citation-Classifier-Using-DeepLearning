@@ -49,9 +49,13 @@ Defined in `app.py` and configured in `citation_needed_meta.json`:
 
 ```text
 .
+academic-citation-classifier-using-deeplearning/
 ├── app.py
-├── README.md
-└── Academic_Citation_Classifier.ipynb
+├── requirements.txt
+└── citation_artifacts/
+    ├── meta.json
+    ├── confusion_matrix.png
+    └── model_comparison.png
 
 ```
 
