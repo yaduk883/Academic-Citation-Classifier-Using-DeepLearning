@@ -13,7 +13,7 @@ import streamlit as st
 from pypdf import PdfReader
 from transformers import AutoTokenizer, AutoModel
 
-st.set_page_config(page_title="Citation Intent Classifier", page_icon="📚", layout="wide")
+st.set_page_config(page_title="Academic Citation Classifier ", page_icon="🙏", layout="wide")
 
 APP_CSS = """
 <style>
