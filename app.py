@@ -26,12 +26,12 @@ import torch
 import torch.nn as nn
 import requests
 from pypdf import PdfReader
-from transformers import AutoTokenizer, AutoModel
+from transformers import AutoConfig, AutoModel, AutoTokenizer
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ARTIFACTS_DIR = os.path.join(BASE_DIR, "citation_artifacts")
 
-st.set_page_config(page_title="Academic Citation Classifier", page_icon="🙏", layout="wide")
+st.set_page_config(page_title="Academic Citation Classifier", page_icon="📚", layout="wide")
 
 APP_CSS = """
 <style>
@@ -241,7 +241,7 @@ class HybridSciBERTBiLSTM(nn.Module):
         super().__init__()
         self.cls_id = cls_id
         self.sep_id = sep_id
-        self.encoder = AutoModel.from_pretrained(model_name)
+        self.encoder = AutoModel.from_config(AutoConfig.from_pretrained(model_name))
         enc_dim = self.encoder.config.hidden_size
         self.bilstm = nn.LSTM(enc_dim, lstm_hidden, num_layers=1, batch_first=True, bidirectional=True)
         self.attn = nn.Sequential(nn.Linear(lstm_hidden * 2, 128), nn.Tanh(), nn.Linear(128, 1))
@@ -268,6 +268,13 @@ class HybridSciBERTBiLSTM(nn.Module):
         logits = self.classifier(torch.cat([pooled, self.sec_emb(section)], dim=-1))
         return logits, attn_weights
 
+def load_checkpoint_into(model, weights_path):
+    """Map trained weights directly from disk to minimize startup RAM on CPU hosts."""
+    state_dict = torch.load(weights_path, map_location="cpu", weights_only=True, mmap=True)
+    model.load_state_dict(state_dict, assign=True)
+    model.eval()
+
+
 @st.cache_resource
 def load_system():
     with open(os.path.join(ARTIFACTS_DIR, "meta.json"), encoding="utf-8") as f:
@@ -280,8 +287,7 @@ def load_system():
         cls_id=meta.get("cls_id", tok.cls_token_id),
         sep_id=meta.get("sep_id", tok.sep_token_id),
     )
-    model.load_state_dict(torch.load(os.path.join(ARTIFACTS_DIR, "hybrid_scibert_bilstm.pt"), map_location="cpu"))
-    model.eval()
+    load_checkpoint_into(model, os.path.join(ARTIFACTS_DIR, "hybrid_scibert_bilstm.pt"))
     return meta, tok, model
 
 meta, tok, model = load_system()
@@ -367,7 +373,7 @@ References
 class CitationNeededModel(nn.Module):
     def __init__(self, model_name):
         super().__init__()
-        self.encoder = AutoModel.from_pretrained(model_name)
+        self.encoder = AutoModel.from_config(AutoConfig.from_pretrained(model_name))
         self.drop = nn.Dropout(0.1)
         self.head = nn.Linear(self.encoder.config.hidden_size, 2)
 
@@ -382,8 +388,7 @@ def load_needed_system():
         nmeta = json.load(f)
     ntok = AutoTokenizer.from_pretrained(nmeta["model_name"])
     nmodel = CitationNeededModel(nmeta["model_name"])
-    nmodel.load_state_dict(torch.load(NEEDED_WEIGHTS_PATH, map_location="cpu"))
-    nmodel.eval()
+    load_checkpoint_into(nmodel, NEEDED_WEIGHTS_PATH)
     return nmeta, ntok, nmodel
 
 
