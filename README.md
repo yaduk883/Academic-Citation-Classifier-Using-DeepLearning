@@ -1,6 +1,6 @@
-# Academic Citation Intent Classifier
+# Academic Citation Classifier Using Deep Learning
 
-A Streamlit web application for analyzing in-text citations in academic papers and detecting sentences in drafts that are missing citations. It uses SciBERT-based PyTorch models—with no LLM calls—to classify citation intents with word-level attention highlights and recommend supporting papers via Semantic Scholar and OpenAlex.
+This project is an academic citation intent classifier that reads a research paper (PDF or text), detects every in-text citation, and classifies why it was cited as Background, Method, or Result Comparison. It uses a hybrid SciBERT + BiLSTM model with attention and section-aware fusion, reaching a Macro-F1 of about 0.84 on SciCite, and shows its reasoning through a Streamlit app with highlighted key words..
 
 ## Features
 
@@ -51,14 +51,14 @@ Defined in `app.py` and configured in `citation_needed_meta.json`:
 .
 ├── app.py
 ├── README.md
-└── citation_artifacts/
+└── citation_afs/
     ├── meta.json                    # Required: Citation intent model config & SciCite metrics
     ├── hybrid_scibert_bilstm.pt     # Required: Citation intent classifier weights
     ├── model_comparison.png         # Required: Baseline vs. proposed model chart
     ├── confusion_matrix.png         # Required: SciCite confusion matrix chart
     ├── citation_needed.pt           # Optional: Enables the "Citation needed" tab
     ├── citation_needed_meta.json    # Optional: Enables the "Citation needed" tab
-    └── needed_pr_curve.png          # Optional: Citation-needed precision-recall curve
+
 ```
 
 > **Note:** In this directory, `citation_needed.pt`, `citation_needed_meta.json`, and `needed_pr_curve.png` are located at the root alongside `app.py`. Move or copy them into `citation_artifacts/` together with `meta.json`, `hybrid_scibert_bilstm.pt`, `model_comparison.png`, and `confusion_matrix.png` before launching the app.
@@ -84,17 +84,9 @@ pip install streamlit torch transformers pypdf pandas numpy requests
 
 ### Running the App
 
-Make sure the `citation_artifacts/` directory is populated in the project root, then run:
 
 ```bash
 streamlit run app.py
 ```
 
 The first run will download the Hugging Face tokenizer and base SciBERT weights (`allenai/scibert_scivocab_uncased` / the encoder listed in `meta.json`) if they are not already cached locally.
-
-### Optional API Keys for Paper Search
-
-Paper recommendations query Semantic Scholar first and fall back to OpenAlex. Both work without authentication, though rate limits may apply. You can optionally supply keys via environment variables before starting Streamlit:
-
-- `SEMANTIC_SCHOLAR_API_KEY`
-- `OPENALEX_API_KEY`
