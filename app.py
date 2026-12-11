@@ -1,5 +1,21 @@
 import io
 import os
+import sys
+import subprocess
+import streamlit as st
+
+if __name__ == "__main__" and not st.runtime.exists() and not os.environ.get("_ACC_STREAMLIT_BOOTSTRAPPED"):
+    env = os.environ.copy()
+    env["_ACC_STREAMLIT_BOOTSTRAPPED"] = "1"
+    try:
+        code = subprocess.call(
+            [sys.executable, "-m", "streamlit", "run", os.path.abspath(__file__), *sys.argv[1:]],
+            env=env,
+        )
+    except KeyboardInterrupt:
+        code = 0
+    raise SystemExit(code)
+
 import re
 import json
 import html
@@ -9,11 +25,13 @@ import pandas as pd
 import torch
 import torch.nn as nn
 import requests
-import streamlit as st
 from pypdf import PdfReader
 from transformers import AutoTokenizer, AutoModel
 
-st.set_page_config(page_title="Academic Citation Classifier ", page_icon="🙏", layout="wide")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ARTIFACTS_DIR = os.path.join(BASE_DIR, "citation_artifacts")
+
+st.set_page_config(page_title="Academic Citation Classifier", page_icon="🙏", layout="wide")
 
 APP_CSS = """
 <style>
@@ -252,7 +270,7 @@ class HybridSciBERTBiLSTM(nn.Module):
 
 @st.cache_resource
 def load_system():
-    with open("citation_artifacts/meta.json") as f:
+    with open(os.path.join(ARTIFACTS_DIR, "meta.json"), encoding="utf-8") as f:
         meta = json.load(f)
     tok = AutoTokenizer.from_pretrained(meta["model_name"])
     model = HybridSciBERTBiLSTM(
@@ -262,7 +280,7 @@ def load_system():
         cls_id=meta.get("cls_id", tok.cls_token_id),
         sep_id=meta.get("sep_id", tok.sep_token_id),
     )
-    model.load_state_dict(torch.load("citation_artifacts/hybrid_scibert_bilstm.pt", map_location="cpu"))
+    model.load_state_dict(torch.load(os.path.join(ARTIFACTS_DIR, "hybrid_scibert_bilstm.pt"), map_location="cpu"))
     model.eval()
     return meta, tok, model
 
@@ -323,8 +341,8 @@ def predict_with_explanation(sentence: str, section: str):
     return probs, words, norm_scores
 
 
-NEEDED_META_PATH = "citation_artifacts/citation_needed_meta.json"
-NEEDED_WEIGHTS_PATH = "citation_artifacts/citation_needed.pt"
+NEEDED_META_PATH = os.path.join(ARTIFACTS_DIR, "citation_needed_meta.json")
+NEEDED_WEIGHTS_PATH = os.path.join(ARTIFACTS_DIR, "citation_needed.pt")
 NEEDED_COLOR = "#7c3aed"
 
 SAMPLE_DRAFT = """1. Introduction
@@ -360,7 +378,7 @@ class CitationNeededModel(nn.Module):
 
 @st.cache_resource
 def load_needed_system():
-    with open(NEEDED_META_PATH) as f:
+    with open(NEEDED_META_PATH, encoding="utf-8") as f:
         nmeta = json.load(f)
     ntok = AutoTokenizer.from_pretrained(nmeta["model_name"])
     nmodel = CitationNeededModel(nmeta["model_name"])
@@ -796,7 +814,7 @@ def render_needed_results(raw_text, key):
 
 
 st.markdown(
-    "<div class='hero'><h1>Academic Citation Intent Classifier</h1>"
+    "<div class='hero'><h1>Academic Citation Classifier</h1>"
     "<p>Upload a research paper or paste its text. Every in-text citation is detected automatically and "
     "classified as Background, Method, or Result Comparison, with attention highlights showing which words drove the decision. You can also find the sentences that are missing a citation and get real papers to cite.</p>"
     "</div>",
@@ -904,8 +922,8 @@ with st.expander("Model benchmarks and evaluation charts"):
     )
     m3.metric("Hybrid accuracy", f"{meta['hybrid_proposed']['accuracy']:.4f}")
     c1, c2 = st.columns(2)
-    c1.image("citation_artifacts/model_comparison.png", caption="Baseline vs. proposed model on the SciCite test set")
-    c2.image("citation_artifacts/confusion_matrix.png", caption="Confusion matrix on the SciCite test set")
+    c1.image(os.path.join(ARTIFACTS_DIR, "model_comparison.png"), caption="Baseline vs. proposed model on the SciCite test set")
+    c2.image(os.path.join(ARTIFACTS_DIR, "confusion_matrix.png"), caption="Confusion matrix on the SciCite test set")
     if NEEDED_SYSTEM:
         st.markdown("**Citation-needed detector (ACL-cite test set)**")
         nm = NEEDED_SYSTEM[0]["metrics"]
@@ -914,5 +932,6 @@ with st.expander("Model benchmarks and evaluation charts"):
         k2.metric("Recall", f"{nm['recall']:.3f}")
         k3.metric("F1", f"{nm['f1']:.3f}")
         k4.metric("ROC-AUC", f"{nm['roc_auc']:.3f}")
-        if os.path.exists("citation_artifacts/needed_pr_curve.png"):
-            st.image("citation_artifacts/needed_pr_curve.png", caption="Precision-recall curve for citation-needed detection")
+        needed_pr_curve = os.path.join(ARTIFACTS_DIR, "needed_pr_curve.png")
+        if os.path.exists(needed_pr_curve):
+            st.image(needed_pr_curve, caption="Precision-recall curve for citation-needed detection")
