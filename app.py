@@ -29,7 +29,8 @@ from pypdf import PdfReader
 from transformers import AutoConfig, AutoModel, AutoTokenizer
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ARTIFACTS_DIR = os.path.join(BASE_DIR, "citation_artifacts")
+_SUB_DIR = os.path.join(BASE_DIR, "citation_artifacts")
+ARTIFACTS_DIR = _SUB_DIR if os.path.exists(os.path.join(_SUB_DIR, "meta.json")) else BASE_DIR
 
 st.set_page_config(page_title="Academic Citation Classifier", page_icon="📚", layout="wide")
 
