@@ -1,0 +1,28 @@
+{
+  "model_name": "allenai/scibert_scivocab_uncased",
+  "max_len": 128,
+  "sections": [
+    "introduction",
+    "related_work",
+    "method",
+    "experiments",
+    "results",
+    "discussion",
+    "other"
+  ],
+  "labels": [
+    "background",
+    "method",
+    "result"
+  ],
+  "cls_id": 102,
+  "sep_id": 103,
+  "bilstm_baseline": {
+    "macro_f1": 0.790426,
+    "accuracy": 0.808499
+  },
+  "hybrid_proposed": {
+    "macro_f1": 0.848915,
+    "accuracy": 0.865519
+  }
+}
