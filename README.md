@@ -51,13 +51,7 @@ Defined in `app.py` and configured in `citation_needed_meta.json`:
 .
 ├── app.py
 ├── README.md
-└── citation_afs/
-    ├── meta.json                    # Required: Citation intent model config & SciCite metrics
-    ├── hybrid_scibert_bilstm.pt     # Required: Citation intent classifier weights
-    ├── model_comparison.png         # Required: Baseline vs. proposed model chart
-    ├── confusion_matrix.png         # Required: SciCite confusion matrix chart
-    ├── citation_needed.pt           # Optional: Enables the "Citation needed" tab
-    ├── citation_needed_meta.json    # Optional: Enables the "Citation needed" tab
+└── Academic_Citation_Classifier.ipynb
 
 ```
 
