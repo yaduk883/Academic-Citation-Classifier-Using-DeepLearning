@@ -20,6 +20,7 @@ import re
 import json
 import html
 import hashlib
+import tempfile
 import numpy as np
 import pandas as pd
 import torch
@@ -31,6 +32,8 @@ from transformers import AutoConfig, AutoModel, AutoTokenizer
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _SUB_DIR = os.path.join(BASE_DIR, "citation_artifacts")
 ARTIFACTS_DIR = _SUB_DIR if os.path.exists(os.path.join(_SUB_DIR, "meta.json")) else BASE_DIR
+MODEL_URL = "https://github.com/yaduk883/Academic-Citation-Classifier-Using-DeepLearning/releases/download/v1.0/hybrid_scibert_bilstm.pt"
+NEEDED_MODEL_URL = "https://github.com/yaduk883/Academic-Citation-Classifier-Using-DeepLearning/releases/download/v1.0/citation_needed.pt"
 
 st.set_page_config(page_title="Academic Citation Classifier", page_icon="📚", layout="wide")
 
@@ -269,6 +272,58 @@ class HybridSciBERTBiLSTM(nn.Module):
         logits = self.classifier(torch.cat([pooled, self.sec_emb(section)], dim=-1))
         return logits, attn_weights
 
+def resolve_artifact_url(key, fallback=""):
+    env_val = os.environ.get(key, "").strip()
+    if env_val:
+        return env_val
+    try:
+        secret_val = str(st.secrets.get(key, "")).strip()
+        if secret_val:
+            return secret_val
+    except Exception:
+        pass
+    return fallback.strip()
+
+
+def ensure_weights_file(local_path, url, label):
+    """Return local weights path, downloading from Release URL once if missing."""
+    if os.path.exists(local_path):
+        return local_path
+    if not url:
+        return None
+    filename = os.path.basename(local_path)
+    target_dir = os.path.dirname(local_path)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        probe = os.path.join(target_dir, f".{filename}.writecheck")
+        with open(probe, "wb"):
+            pass
+        os.remove(probe)
+        dest_path = local_path
+    except OSError:
+        cache_dir = os.path.join(tempfile.gettempdir(), "academic_citation_classifier")
+        os.makedirs(cache_dir, exist_ok=True)
+        dest_path = os.path.join(cache_dir, filename)
+        if os.path.exists(dest_path):
+            return dest_path
+
+    tmp_path = dest_path + ".tmp"
+    with st.spinner(f"Downloading {label} (first-run setup)..."):
+        try:
+            with requests.get(url, stream=True, timeout=180) as resp:
+                resp.raise_for_status()
+                with open(tmp_path, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                        if chunk:
+                            f.write(chunk)
+            os.replace(tmp_path, dest_path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            raise
+    return dest_path
+
+
 def load_checkpoint_into(model, weights_path):
     """Map trained weights directly from disk to minimize startup RAM on CPU hosts."""
     state_dict = torch.load(weights_path, map_location="cpu", weights_only=True, mmap=True)
@@ -277,7 +332,7 @@ def load_checkpoint_into(model, weights_path):
 
 
 @st.cache_resource
-def load_system():
+def load_system(weights_path):
     with open(os.path.join(ARTIFACTS_DIR, "meta.json"), encoding="utf-8") as f:
         meta = json.load(f)
     tok = AutoTokenizer.from_pretrained(meta["model_name"])
@@ -288,10 +343,32 @@ def load_system():
         cls_id=meta.get("cls_id", tok.cls_token_id),
         sep_id=meta.get("sep_id", tok.sep_token_id),
     )
-    load_checkpoint_into(model, os.path.join(ARTIFACTS_DIR, "hybrid_scibert_bilstm.pt"))
+    load_checkpoint_into(model, weights_path)
     return meta, tok, model
 
-meta, tok, model = load_system()
+
+try:
+    _main_weights = ensure_weights_file(
+        os.path.join(ARTIFACTS_DIR, "hybrid_scibert_bilstm.pt"),
+        resolve_artifact_url("CITATION_MODEL_URL", MODEL_URL),
+        "citation classifier weights",
+    )
+except requests.RequestException as exc:
+    st.error(
+        f"Failed to download `hybrid_scibert_bilstm.pt`: {exc}. "
+        "Verify that your GitHub Release asset link is valid and that the repository is Public."
+    )
+    st.stop()
+
+if not _main_weights:
+    st.error(
+        "Missing model weights: `hybrid_scibert_bilstm.pt` was not found alongside the app and "
+        "`CITATION_MODEL_URL` is not configured. Add `CITATION_MODEL_URL` (the direct GitHub Release "
+        "asset URL) in Streamlit Cloud **App settings -> Secrets** or set `MODEL_URL` in `app.py`, then reboot."
+    )
+    st.stop()
+
+meta, tok, model = load_system(_main_weights)
 SEC2ID = {s: i for i, s in enumerate(meta["sections"])}
 
 
@@ -384,17 +461,43 @@ class CitationNeededModel(nn.Module):
 
 
 @st.cache_resource
-def load_needed_system():
+def load_needed_system(weights_path):
     with open(NEEDED_META_PATH, encoding="utf-8") as f:
         nmeta = json.load(f)
     ntok = AutoTokenizer.from_pretrained(nmeta["model_name"])
     nmodel = CitationNeededModel(nmeta["model_name"])
-    load_checkpoint_into(nmodel, NEEDED_WEIGHTS_PATH)
+    load_checkpoint_into(nmodel, weights_path)
     return nmeta, ntok, nmodel
 
 
-NEEDED_READY = os.path.exists(NEEDED_META_PATH) and os.path.exists(NEEDED_WEIGHTS_PATH)
-NEEDED_SYSTEM = load_needed_system() if NEEDED_READY else None
+def load_needed_metadata():
+    if not os.path.exists(NEEDED_META_PATH):
+        return None
+    with open(NEEDED_META_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+NEEDED_META = load_needed_metadata()
+NEEDED_READY = NEEDED_META is not None and (
+    os.path.exists(NEEDED_WEIGHTS_PATH)
+    or bool(resolve_artifact_url("CITATION_NEEDED_MODEL_URL", NEEDED_MODEL_URL))
+)
+
+
+def get_needed_system():
+    try:
+        weights_path = ensure_weights_file(
+            NEEDED_WEIGHTS_PATH,
+            resolve_artifact_url("CITATION_NEEDED_MODEL_URL", NEEDED_MODEL_URL),
+            "citation-needed detector weights",
+        )
+    except requests.RequestException as exc:
+        st.error(f"Failed to download `citation_needed.pt`: {exc}.")
+        st.stop()
+    if not weights_path:
+        st.error("Missing `citation_needed.pt` and `CITATION_NEEDED_MODEL_URL` is not configured.")
+        st.stop()
+    return load_needed_system(weights_path)
 
 
 def clean_heading(heading):
@@ -423,7 +526,7 @@ def extract_uncited_sentences(raw_text):
 
 
 def score_needed(sentences, raw_sections, batch_size=32):
-    nmeta, ntok, nmodel = NEEDED_SYSTEM
+    nmeta, ntok, nmodel = get_needed_system()
     sections = [clean_heading(s) for s in raw_sections]
     probs = []
     for i in range(0, len(sentences), batch_size):
@@ -757,7 +860,7 @@ def render_needed_results(raw_text, key):
         st.warning("No uncited body sentences were found. Check that the text includes normal paragraphs.")
         return
 
-    default_t = min(0.95, max(0.05, round(float(NEEDED_SYSTEM[0]["threshold"]), 2)))
+    default_t = min(0.95, max(0.05, round(float(NEEDED_META["threshold"]), 2)))
     f1, f2, f3 = st.columns([1.6, 1.4, 1.6])
     threshold = f1.slider("Sensitivity threshold (lower flags more sentences)", 0.05, 0.95, default_t, 0.01, key=f"{key}_thr")
     sections = ["All sections"] + sorted({it["section"] for it in items})
@@ -885,7 +988,7 @@ with tab_single:
         )
 
 with tab_needed:
-    if NEEDED_SYSTEM is None:
+    if not NEEDED_READY:
         st.info(
             "The citation-needed model is not installed yet. Run Citation_Needed_Training.ipynb in Google Colab, "
             "then copy citation_needed.pt and citation_needed_meta.json into the citation_artifacts folder and restart the app."
@@ -930,9 +1033,9 @@ with st.expander("Model benchmarks and evaluation charts"):
     c1, c2 = st.columns(2)
     c1.image(os.path.join(ARTIFACTS_DIR, "model_comparison.png"), caption="Baseline vs. proposed model on the SciCite test set")
     c2.image(os.path.join(ARTIFACTS_DIR, "confusion_matrix.png"), caption="Confusion matrix on the SciCite test set")
-    if NEEDED_SYSTEM:
+    if NEEDED_META:
         st.markdown("**Citation-needed detector (ACL-cite test set)**")
-        nm = NEEDED_SYSTEM[0]["metrics"]
+        nm = NEEDED_META["metrics"]
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Precision", f"{nm['precision']:.3f}")
         k2.metric("Recall", f"{nm['recall']:.3f}")
