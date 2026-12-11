@@ -17,7 +17,7 @@ This project is an academic citation intent classifier that reads a research pap
 - **Missing Citation Detection & Paper Search (`Citation needed`)**
   - Scans uncited body sentences in uploaded draft PDFs or pasted drafts (including a built-in sample draft) to estimate the likelihood that each sentence needs a citation.
   - Provides interactive sensitivity threshold filtering, section filtering, sorting (most likely first or document order), suggested citation intent types, and CSV export (`citation_needed.csv`).
-  - Generates keyword search queries for flagged sentences and searches the **Semantic Scholar Graph API** (falling back to the **OpenAlex API**) to retrieve candidate papers and formatted references.
+
 
 - **Model Benchmarks & Charts**
   - Displays SciCite evaluation metrics and plots (`model_comparison.png`, `confusion_matrix.png`) and, when the citation-needed model is loaded, ACL-cite metrics and its precision-recall curve (`needed_pr_curve.png`).
