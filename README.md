@@ -1,8 +1,8 @@
 # Academic Citation Classifier Using Deep Learning
-## Try it on Streamlit- https://academic-citation-classifier-using-deeplearning.streamlit.app/
 
 This project is an academic citation intent classifier that reads a research paper (PDF or text), detects every in-text citation, and classifies why it was cited as Background, Method, or Result Comparison. It uses a hybrid SciBERT + BiLSTM model with attention and section-aware fusion, reaching a Macro-F1 of about 0.84 on SciCite, and shows its reasoning through a Streamlit app with highlighted key words..
 
+### Try it on Streamlit- https://academic-citation-classifier-using-deeplearning.streamlit.app/
 ## Features
 
 - **PDF & Raw Text Paper Analysis (`Upload PDF` / `Paste paper text`)**
